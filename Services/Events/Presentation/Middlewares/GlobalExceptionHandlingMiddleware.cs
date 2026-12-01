@@ -15,6 +15,10 @@ public class GlobalExceptionHandlingMiddleware(
         {
             await next(httpContext);
         }
+        catch (OperationCanceledException) when (httpContext.RequestAborted.IsCancellationRequested)
+        {
+            // The caller disconnected; do not turn request cancellation into a server error.
+        }
         catch (Exception ex)
         {
             await HandleException(httpContext, ex);

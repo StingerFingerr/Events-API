@@ -12,21 +12,25 @@ namespace Events.Presentation.Controllers;
 [Produces("application/json")]
 public class EventsController(IEventService eventService) : ControllerBase
 {
+    [HttpGet("top")]
+    [ProducesResponseType(typeof(List<EventDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTopEvents(CancellationToken cancellationToken = default) => Ok(await eventService.GetTopEvents(cancellationToken));
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(EventDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetEvent(Guid id)
+    public async Task<IActionResult> GetEvent(Guid id, CancellationToken cancellationToken = default)
     {
-        var eventFound = await eventService.GetEventById(id);
+        var eventFound = await eventService.GetEventById(id, cancellationToken);
         return Ok(eventFound);
     }
 
     [HttpGet]
     [ProducesResponseType<List<EventDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> GetEvents([FromQuery] GetEventsByFiltersDto filters)
+    public async Task<IActionResult> GetEvents([FromQuery] GetEventsByFiltersDto filters, CancellationToken cancellationToken = default)
     {
-        var eventsByFilters = await eventService.GetEventsByFilters(filters);
+        var eventsByFilters = await eventService.GetEventsByFilters(filters, cancellationToken);
         return Ok(eventsByFilters);
     }
 
@@ -35,9 +39,9 @@ public class EventsController(IEventService eventService) : ControllerBase
     [ProducesResponseType(typeof(EventDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> PostEvent([FromBody] CreateEventDto eventData)
+    public async Task<IActionResult> PostEvent([FromBody] CreateEventDto eventData, CancellationToken cancellationToken = default)
     {
-        var createdEvent = await eventService.CreateEvent(eventData);
+        var createdEvent = await eventService.CreateEvent(eventData, cancellationToken);
         return CreatedAtAction(
             nameof(GetEvent),
             new { id = createdEvent.Id },
@@ -50,9 +54,9 @@ public class EventsController(IEventService eventService) : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> PatchEvent(Guid id, [FromBody] UpdateTitleDto dto)
+    public async Task<IActionResult> PatchEvent(Guid id, [FromBody] UpdateTitleDto dto, CancellationToken cancellationToken = default)
     {
-        var updatedEvent = await eventService.UpdateEvent(id, dto.Title);
+        var updatedEvent = await eventService.UpdateEvent(id, dto.Title, cancellationToken);
         return Ok(updatedEvent);
     }
 
@@ -62,9 +66,9 @@ public class EventsController(IEventService eventService) : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> PutEvent(Guid id, CreateEventDto newEventData)
+    public async Task<IActionResult> PutEvent(Guid id, CreateEventDto newEventData, CancellationToken cancellationToken = default)
     {
-        var updatedEvent = await eventService.UpdateEvent(id, newEventData);
+        var updatedEvent = await eventService.UpdateEvent(id, newEventData, cancellationToken);
         return Ok(updatedEvent);
     }
 
@@ -72,9 +76,9 @@ public class EventsController(IEventService eventService) : ControllerBase
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteEvent(Guid id)
+    public async Task<IActionResult> DeleteEvent(Guid id, CancellationToken cancellationToken = default)
     {
-        await eventService.DeleteEvent(id);
+        await eventService.DeleteEvent(id, cancellationToken);
         return NoContent();
     }
 }
