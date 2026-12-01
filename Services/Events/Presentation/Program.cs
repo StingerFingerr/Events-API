@@ -1,3 +1,4 @@
+using EventsApi.Observability;
 using Events.Infrastructure.Messaging;
 using Events.Application;
 using Events.Application.Caching;
@@ -33,6 +34,7 @@ builder.Services.AddHostedService(sp => new BookingMessagesConsumer(broker, grou
     sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<KafkaDecisionPublisher>(),
     sp.GetRequiredService<ILogger<BookingMessagesConsumer>>()));
 
+builder.AddServiceTelemetry("events-service");
 builder.Services.AddProblemDetails();
 builder.Services.AddControllersWithOptions();
 builder.Services.AddSwaggerGen(options =>
@@ -103,5 +105,6 @@ app.UseSwaggerUI();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapPrometheusScrapingEndpoint();
 app.MapControllers();
 app.Run();

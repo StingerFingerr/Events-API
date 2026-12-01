@@ -1,3 +1,4 @@
+using EventsApi.Observability;
 using System.Text;
 using Users.Application;
 using Users.Infrastructure.Auth;
@@ -19,6 +20,7 @@ var jwtDefaults = new Microsoft.Extensions.Configuration.Json.JsonConfigurationS
 jwtDefaults.ResolveFileProvider();
 builder.Configuration.Sources.Insert(0, jwtDefaults);
 
+builder.AddServiceTelemetry("users-service");
 builder.Services.AddProblemDetails();
 builder.Services.AddControllersWithOptions();
 builder.Services.AddSwaggerGen(options =>
@@ -79,5 +81,6 @@ app.UseSwaggerUI();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapPrometheusScrapingEndpoint();
 app.MapControllers();
 app.Run();

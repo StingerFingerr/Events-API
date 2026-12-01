@@ -1,3 +1,4 @@
+using EventsApi.Observability;
 using Bookings.Infrastructure.Messaging;
 using Bookings.Application;
 using Bookings.Application.Messaging;
@@ -33,6 +34,7 @@ builder.Services.AddHostedService<BookingDispatcher>();
 builder.Services.AddHostedService(sp => new SeatsDecidedConsumer(broker, group,
     sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILogger<SeatsDecidedConsumer>>()));
 
+builder.AddServiceTelemetry("bookings-service");
 builder.Services.AddProblemDetails();
 builder.Services.AddControllersWithOptions();
 builder.Services.AddSwaggerGen(options =>
@@ -93,5 +95,6 @@ app.UseSwaggerUI();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapPrometheusScrapingEndpoint();
 app.MapControllers();
 app.Run();
