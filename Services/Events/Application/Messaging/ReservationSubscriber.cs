@@ -26,7 +26,10 @@ public sealed class ReservationSubscriber(IReservationRepository repository, ILo
         });
         await repository.Save(ct);
         if (accepted)
-            await cache.RemoveAsync($"event:{message.EventId}");
+        {
+            await cache.RemoveAsync(CacheKeys.Event(message.EventId), ct);
+            await cache.RemoveAsync(CacheKeys.Top10, ct);
+        }
         return new(accepted);
     }
 
@@ -57,7 +60,10 @@ public sealed class ReservationSubscriber(IReservationRepository repository, ILo
             receipt.State = state;
         await repository.Save(ct);
         if (accepted)
-            await cache.RemoveAsync($"event:{message.EventId}");
+        {
+            await cache.RemoveAsync(CacheKeys.Event(message.EventId), ct);
+            await cache.RemoveAsync(CacheKeys.Top10, ct);
+        }
     }
 
     public async Task Cancel(BookingCancelled message, CancellationToken ct)
@@ -80,6 +86,9 @@ public sealed class ReservationSubscriber(IReservationRepository repository, ILo
         }
         await repository.Save(ct);
         if (changedEventId is { } eventId)
-            await cache.RemoveAsync($"event:{eventId}");
+        {
+            await cache.RemoveAsync(CacheKeys.Event(eventId), ct);
+            await cache.RemoveAsync(CacheKeys.Top10, ct);
+        }
     }
 }

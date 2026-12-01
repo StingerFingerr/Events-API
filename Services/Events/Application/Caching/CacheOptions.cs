@@ -3,7 +3,7 @@ namespace Events.Application.Caching;
 public sealed class CacheOptions
 {
     public int EventTtlSeconds { get; set; } = 300;
-    public int Top10TtlSeconds { get; set; } = 300;
+    public int Top10TtlSeconds { get; set; } = 600;
 
     public void Validate()
     {

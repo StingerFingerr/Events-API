@@ -20,6 +20,32 @@ namespace Test;
 
 public class EventsCacheAsideTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Controller_ForwardsCancellationThroughServiceToCacheAndRepository(bool top)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        var item = CreateEvent();
+        var key = top ? CacheKeys.Top10 : CacheKeys.Event(item.Id);
+        var strictCache = new Mock<ICacheService>(MockBehavior.Strict);
+        strictCache.Setup(x => x.GetAsync(key, token)).ReturnsAsync((string?)null);
+        strictCache.Setup(x => x.SetAsync(key, It.IsAny<string>(), It.IsAny<TimeSpan>(), token))
+            .Returns(Task.CompletedTask);
+        if (top)
+            repository.Setup(x => x.GetTopEventsAsync(token)).ReturnsAsync([item]);
+        else
+            repository.Setup(x => x.GetByIdAsync(item.Id, token)).ReturnsAsync(item);
+        var controller = new EventsController(new EventsService(repository.Object, strictCache.Object, new CacheOptions()));
+
+        if (top) await controller.GetTopEvents(token);
+        else await controller.GetEvent(item.Id, token);
+
+        strictCache.VerifyAll();
+        repository.VerifyAll();
+    }
+
     [Fact]
     public async Task CacheMiss_UsesSeparateConfiguredTtls()
     {
@@ -128,7 +154,7 @@ public class EventsCacheAsideTests
         Assert.Equal(items.Select(x => x.AsDto()), result);
         repository.Verify(x => x.GetTopEventsAsync(default), Times.Once);
         repository.VerifyNoOtherCalls();
-        cache.Verify(x => x.SetAsync("events:top10", JsonSerializer.Serialize(result), TimeSpan.FromMinutes(5)), Times.Once);
+        cache.Verify(x => x.SetAsync("events:top10", JsonSerializer.Serialize(result), TimeSpan.FromMinutes(10)), Times.Once);
         var controller = new EventsController(service);
         Assert.IsType<List<EventDto>>(Assert.IsType<OkObjectResult>(await controller.GetTopEvents()).Value);
     }
@@ -143,7 +169,7 @@ public class EventsCacheAsideTests
         string? stored = null;
         cache.Setup(x => x.GetAsync(key)).ReturnsAsync(() => stored);
         cache.Setup(x => x.SetAsync(key, It.IsAny<string>(), It.IsAny<TimeSpan>()))
-            .Callback<string, string, TimeSpan>((_, value, _) => stored = value)
+            .Callback<string, string, TimeSpan, CancellationToken>((_, value, _, _) => stored = value)
             .Returns(Task.CompletedTask);
         if (top)
             repository.Setup(x => x.GetTopEventsAsync(default)).ReturnsAsync([item]);
@@ -164,7 +190,7 @@ public class EventsCacheAsideTests
 
         repository.VerifyNoOtherCalls();
         cache.Verify(x => x.GetAsync(key), Times.Exactly(2));
-        cache.Verify(x => x.SetAsync(key, It.IsAny<string>(), TimeSpan.FromMinutes(5)), Times.Once);
+        cache.Verify(x => x.SetAsync(key, It.IsAny<string>(), TimeSpan.FromMinutes(top ? 10 : 5)), Times.Once);
         cache.VerifyNoOtherCalls();
     }
 

@@ -13,6 +13,38 @@ namespace Test;
 public class EventCacheInvalidationTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Create_InvalidatesTopOnlyAfterSuccessfulSave(bool failSave)
+    {
+        var repository = new Mock<IEventRepository>();
+        var cache = new Mock<ICacheService>(MockBehavior.Strict);
+        var saved = false;
+        repository.Setup(x => x.AddAsync(It.IsAny<Event>(), default)).Returns(() =>
+        {
+            if (failSave) throw new InvalidOperationException("Database failure");
+            saved = true;
+            return Task.CompletedTask;
+        });
+        cache.Setup(x => x.RemoveAsync(CacheKeys.Top10))
+            .Callback(() => Assert.True(saved)).Returns(Task.CompletedTask);
+        var service = new EventsService(repository.Object, cache.Object, new CacheOptions());
+        var dto = new CreateEventDto
+        {
+            Title = "New concert", StartAt = DateTime.UtcNow.AddDays(1),
+            EndAt = DateTime.UtcNow.AddDays(2), TotalSeats = 10
+        };
+
+        if (failSave)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateEvent(dto));
+        else
+            await service.CreateEvent(dto);
+
+        cache.Verify(x => x.RemoveAsync(CacheKeys.Top10), failSave ? Times.Never() : Times.Once());
+        cache.VerifyNoOtherCalls();
+    }
+
+    [Theory]
     [InlineData("put")]
     [InlineData("patch")]
     [InlineData("delete")]
@@ -26,6 +58,7 @@ public class EventCacheInvalidationTests
         repository.Setup(x => x.SaveChangesAsync(default)).Returns(saveCompleted.Task);
         repository.Setup(x => x.RemoveAsync(item, default)).Returns(saveCompleted.Task);
         cache.Setup(x => x.RemoveAsync($"event:{item.Id}")).Returns(Task.CompletedTask);
+        cache.Setup(x => x.RemoveAsync(CacheKeys.Top10)).Returns(Task.CompletedTask);
         var service = new EventsService(repository.Object, cache.Object, new CacheOptions());
 
         Task mutation = operation switch
@@ -47,6 +80,7 @@ public class EventCacheInvalidationTests
         await mutation.WaitAsync(TimeSpan.FromSeconds(5));
 
         cache.Verify(x => x.RemoveAsync($"event:{item.Id}"), Times.Once);
+        cache.Verify(x => x.RemoveAsync(CacheKeys.Top10), Times.Once);
         cache.VerifyNoOtherCalls();
     }
 
@@ -77,6 +111,8 @@ public class EventCacheInvalidationTests
         repository.Setup(x => x.RemoveAsync(item, default)).Returns(Save);
         cache.Setup(x => x.RemoveAsync($"event:{item.Id}"))
             .Callback(() => Assert.True(saved)).Returns(Task.CompletedTask);
+        cache.Setup(x => x.RemoveAsync(CacheKeys.Top10))
+            .Callback(() => Assert.True(saved)).Returns(Task.CompletedTask);
         var service = new EventsService(repository.Object, cache.Object, new Events.Application.Caching.CacheOptions());
         Task Act() => operation switch
         {
@@ -96,6 +132,7 @@ public class EventCacheInvalidationTests
         else await Act();
 
         cache.Verify(x => x.RemoveAsync($"event:{item.Id}"), failSave ? Times.Never() : Times.Once());
+        cache.Verify(x => x.RemoveAsync(CacheKeys.Top10), failSave ? Times.Never() : Times.Once());
         cache.VerifyNoOtherCalls();
     }
 
@@ -137,6 +174,8 @@ public class EventCacheInvalidationTests
         });
         cache.Setup(x => x.RemoveAsync($"event:{item.Id}"))
             .Callback(() => Assert.True(saved)).Returns(Task.CompletedTask);
+        cache.Setup(x => x.RemoveAsync(CacheKeys.Top10))
+            .Callback(() => Assert.True(saved)).Returns(Task.CompletedTask);
         var subscriber = new ReservationSubscriber(repository.Object,
             NullLogger<ReservationSubscriber>.Instance, cache.Object);
         Task Act() => operation switch
@@ -151,6 +190,7 @@ public class EventCacheInvalidationTests
         else await Act();
 
         cache.Verify(x => x.RemoveAsync($"event:{item.Id}"), failSave ? Times.Never() : Times.Once());
+        cache.Verify(x => x.RemoveAsync(CacheKeys.Top10), failSave ? Times.Never() : Times.Once());
         cache.VerifyNoOtherCalls();
     }
 }

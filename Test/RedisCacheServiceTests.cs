@@ -7,6 +7,84 @@ namespace Test;
 
 public class RedisCacheServiceTests
 {
+    [Fact]
+    public async Task Cancellation_StopsWaitingForInitialConnection()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var release = new ManualResetEventSlim();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var connection = new Mock<IConnectionMultiplexer>();
+        var cache = new RedisCacheService(() =>
+        {
+            started.TrySetResult();
+            release.Wait();
+            finished.TrySetResult();
+            return connection.Object;
+        }, logger.Object);
+        var request = cache.GetAsync("key", cancellation.Token);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(2)));
+            VerifyWarnings(0);
+        }
+        finally
+        {
+            release.Set();
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Theory]
+    [InlineData("get")]
+    [InlineData("set")]
+    [InlineData("remove")]
+    public async Task Cancellation_StopsWaitingForPendingRedisCommand(string operation)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingRead = new TaskCompletionSource<RedisValue>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingWrite = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        database.Setup(x => x.StringGetAsync("key", CommandFlags.None))
+            .Callback(() => started.TrySetResult()).Returns(pendingRead.Task);
+        database.Setup(x => x.StringSetAsync("key", "value", TimeSpan.FromSeconds(30), false, When.Always, CommandFlags.None))
+            .Callback(() => started.TrySetResult()).Returns(pendingWrite.Task);
+        database.Setup(x => x.KeyDeleteAsync("key", CommandFlags.None))
+            .Callback(() => started.TrySetResult()).Returns(pendingWrite.Task);
+        var cache = CreateCache();
+        Task request = operation switch
+        {
+            "get" => cache.GetAsync("key", cancellation.Token),
+            "set" => cache.SetAsync("key", "value", TimeSpan.FromSeconds(30), cancellation.Token),
+            _ => cache.RemoveAsync("key", cancellation.Token)
+        };
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.WaitAsync(TimeSpan.FromSeconds(2)));
+            VerifyWarnings(0);
+        }
+        finally
+        {
+            pendingRead.TrySetResult(RedisValue.Null);
+            pendingWrite.TrySetResult(true);
+        }
+    }
+
+    [Fact]
+    public async Task AlreadyCancelled_DoesNotResolveConnection()
+    {
+        var cache = new RedisCacheService(() => throw new InvalidOperationException("Must not connect"), logger.Object);
+        var token = new CancellationToken(true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetAsync("key", token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.SetAsync("key", "value", TimeSpan.FromSeconds(1), token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.RemoveAsync("key", token));
+        VerifyWarnings(0);
+    }
+
     private readonly Mock<IDatabase> database = new(MockBehavior.Strict);
     private readonly Mock<ILogger<RedisCacheService>> logger = new();
 

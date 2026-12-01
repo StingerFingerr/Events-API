@@ -9,11 +9,21 @@ public sealed class RedisCacheService(
     Func<IConnectionMultiplexer> getConnection,
     ILogger<RedisCacheService> logger) : ICacheService
 {
-    public async Task<string?> GetAsync(string key)
+    private async Task<IDatabase> GetDatabaseAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // Initial synchronous DI connection creation must not block request cancellation.
+        var connection = await Task.Run(getConnection, cancellationToken).WaitAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return connection.GetDatabase();
+    }
+
+    public async Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
     {
         try
         {
-            var value = await getConnection().GetDatabase().StringGetAsync(key);
+            var database = await GetDatabaseAsync(cancellationToken);
+            var value = await database.StringGetAsync(key).WaitAsync(cancellationToken);
             return value.IsNull ? null : value.ToString();
         }
         catch (Exception exception) when (exception is RedisException or RedisTimeoutException or SocketException)
@@ -23,14 +33,16 @@ public sealed class RedisCacheService(
         }
     }
 
-    public async Task SetAsync(string key, string value, TimeSpan timeToLive)
+    public async Task SetAsync(string key, string value, TimeSpan timeToLive, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeToLive, TimeSpan.Zero);
 
         try
         {
-            await getConnection().GetDatabase().StringSetAsync(
-                key, value, timeToLive, keepTtl: false, when: When.Always, flags: CommandFlags.None);
+            var database = await GetDatabaseAsync(cancellationToken);
+            await database.StringSetAsync(
+                key, value, timeToLive, keepTtl: false, when: When.Always, flags: CommandFlags.None)
+                .WaitAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is RedisException or RedisTimeoutException or SocketException)
         {
@@ -38,11 +50,12 @@ public sealed class RedisCacheService(
         }
     }
 
-    public async Task RemoveAsync(string key)
+    public async Task RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
         try
         {
-            await getConnection().GetDatabase().KeyDeleteAsync(key);
+            var database = await GetDatabaseAsync(cancellationToken);
+            await database.KeyDeleteAsync(key).WaitAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is RedisException or RedisTimeoutException or SocketException)
         {
