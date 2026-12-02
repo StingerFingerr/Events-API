@@ -31,12 +31,10 @@ internal static class ServiceTelemetry
                 .AddRuntimeInstrumentation()
                 .AddPrometheusExporter());
 
-        builder.Logging.ClearProviders();
-        builder.Logging.AddSerilog(new LoggerConfiguration()
-            .MinimumLevel.Verbose()
+        builder.Host.UseSerilog((context, logger) => logger
+            .ReadFrom.Configuration(context.Configuration)
             .Enrich.FromLogContext()
             .Enrich.WithProperty("service.name", serviceName)
-            .WriteTo.Console(new CompactJsonFormatter())
-            .CreateLogger(), dispose: true);
+            .WriteTo.Console(new CompactJsonFormatter()));
     }
 }
