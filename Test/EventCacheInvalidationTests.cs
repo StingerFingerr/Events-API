@@ -31,8 +31,10 @@ public class EventCacheInvalidationTests
         var service = new EventsService(repository.Object, cache.Object, new CacheOptions());
         var dto = new CreateEventDto
         {
-            Title = "New concert", StartAt = DateTime.UtcNow.AddDays(1),
-            EndAt = DateTime.UtcNow.AddDays(2), TotalSeats = 10
+            Title = "New concert",
+            StartAt = DateTime.UtcNow.AddDays(1),
+            EndAt = DateTime.UtcNow.AddDays(2),
+            TotalSeats = 10
         };
 
         if (failSave)
