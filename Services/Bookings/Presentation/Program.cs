@@ -34,7 +34,7 @@ builder.Services.AddHostedService<BookingDispatcher>();
 builder.Services.AddHostedService(sp => new SeatsDecidedConsumer(broker, group,
     sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILogger<SeatsDecidedConsumer>>()));
 
-builder.AddServiceTelemetry("bookings-service");
+builder.AddServiceTelemetry();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllersWithOptions();
 builder.Services.AddSwaggerGen(options =>

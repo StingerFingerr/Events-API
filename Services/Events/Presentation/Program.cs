@@ -34,7 +34,7 @@ builder.Services.AddHostedService(sp => new BookingMessagesConsumer(broker, grou
     sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<KafkaDecisionPublisher>(),
     sp.GetRequiredService<ILogger<BookingMessagesConsumer>>()));
 
-builder.AddServiceTelemetry("events-service");
+builder.AddServiceTelemetry();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllersWithOptions();
 builder.Services.AddSwaggerGen(options =>
