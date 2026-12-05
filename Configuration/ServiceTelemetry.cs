@@ -9,8 +9,12 @@ namespace EventsApi.Observability;
 
 internal static class ServiceTelemetry
 {
-    internal static void AddServiceTelemetry(this WebApplicationBuilder builder, string serviceName)
+    internal static void AddServiceTelemetry(this WebApplicationBuilder builder)
     {
+        var serviceName = builder.Configuration["Otlp:ServiceName"];
+        if (string.IsNullOrWhiteSpace(serviceName))
+            throw new InvalidOperationException("Otlp:ServiceName is required.");
+
         if (!Uri.TryCreate(builder.Configuration["Otlp:Endpoint"], UriKind.Absolute, out var endpoint)
             || endpoint.Scheme is not ("http" or "https"))
             throw new InvalidOperationException("Otlp:Endpoint must be an absolute HTTP or HTTPS URL.");
@@ -31,12 +35,10 @@ internal static class ServiceTelemetry
                 .AddRuntimeInstrumentation()
                 .AddPrometheusExporter());
 
-        builder.Logging.ClearProviders();
-        builder.Logging.AddSerilog(new LoggerConfiguration()
-            .MinimumLevel.Verbose()
+        builder.Host.UseSerilog((context, logger) => logger
+            .ReadFrom.Configuration(context.Configuration)
             .Enrich.FromLogContext()
             .Enrich.WithProperty("service.name", serviceName)
-            .WriteTo.Console(new CompactJsonFormatter())
-            .CreateLogger(), dispose: true);
+            .WriteTo.Console(new CompactJsonFormatter()));
     }
 }

@@ -103,7 +103,21 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Compose поднимает восемь контейнеров: три API, три PostgreSQL, Kafka в режиме KRaft и Redis. Каждый API дожидается своей базы, а Events и Bookings также дожидаются Kafka. При первом запуске дождитесь применения миграций; откройте Swagger на портах 5101–5103. Для диагностики: `docker compose logs -f users-api events-api bookings-api`. Для остановки: `docker compose down`. Именованные тома сохраняют данные между запусками.
+Compose поднимает 11 контейнеров: три API, три PostgreSQL, Kafka в режиме KRaft, Redis, Prometheus, Jaeger и Grafana. Каждый API дожидается своей базы, а Events и Bookings также дожидаются Kafka. При первом запуске дождитесь применения миграций; откройте Swagger на портах 5101–5103. Для диагностики: `docker compose logs -f users-api events-api bookings-api`. Для остановки: `docker compose down`. Именованные тома сохраняют данные между запусками.
+
+## Наблюдаемость
+
+Из корня репозитория запустите `docker compose up -d --build --wait` с файлом `.env`, описанным выше. Команда запускает приложения и весь стек мониторинга. Grafana автоматически подключает Prometheus и загружает дашборд **Events API HTTP**.
+
+| Инструмент | Где открыть | Что проверить |
+|---|---|---|
+| Prometheus | [Targets](http://localhost:9090/targets) | Каждые 15 секунд опрашивает `/metrics` у Users, Events и Bookings. У всех трёх целей должен быть статус `UP`. |
+| Jaeger | [Поиск трейсов](http://localhost:16686) | Выберите сервис, например `events-service`, и нажмите **Find Traces**. Откройте трейс запроса, чтобы увидеть его спаны. |
+| Grafana | [Дашборд Events API HTTP](http://localhost:3000/d/events-api-http/events-api-http) | Показывает p50, p95 и p99 длительности HTTP-запросов, число активных запросов, запросы в секунду и долю ответов HTTP 5xx среди всех завершённых запросов по каждому сервису. При первом входе логин и пароль — `admin` / `admin`. |
+
+Чтобы увидеть данные, выполните несколько запросов через Swagger: [Users](http://localhost:5101/swagger), [Events](http://localhost:5102/swagger), [Bookings](http://localhost:5103/swagger). OpenTelemetry собирает метрики ASP.NET Core и среды выполнения .NET и отправляет трейсы HTTP и EF Core в Jaeger по OTLP/gRPC (`http://jaeger:4317` внутри Compose). Serilog пишет структурированные JSON-логи в консоль каждого API.
+
+В репозитории хранятся [конфигурация сбора метрик Prometheus](prometheus.yml) и [JSON дашборда Grafana](grafana/dashboards/events-api.json).
 
 ## Запуск API без контейнеров
 

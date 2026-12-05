@@ -20,7 +20,7 @@ var jwtDefaults = new Microsoft.Extensions.Configuration.Json.JsonConfigurationS
 jwtDefaults.ResolveFileProvider();
 builder.Configuration.Sources.Insert(0, jwtDefaults);
 
-builder.AddServiceTelemetry("users-service");
+builder.AddServiceTelemetry();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllersWithOptions();
 builder.Services.AddSwaggerGen(options =>
